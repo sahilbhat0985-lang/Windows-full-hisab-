@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Window & Cutting Calculator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { background:#eef2f7; padding:15px; max-width:520px; margin:auto; padding-bottom:30px; }
+
+  h1 { font-size:22px; text-align:center; margin-bottom:15px; color:#1a237e; }
+  
+  .card { background:#fff; border-radius:12px; padding:15px; margin-bottom:12px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  h3 { font-size:18px; color:#333; margin-bottom:12px; border-bottom:2px solid #eee; padding-bottom:5px; }
+
+  .row { display:flex; gap:8px; margin-bottom:10px; }
+  .row input { flex:1; padding:12px; border-radius:8px; border:1px solid #ccc; font-size:16px; width: 100%; margin-bottom: 0; outline:none; }
+  
+  button { width:100%; padding:14px; border-radius:8px; border:none; font-size:18px; font-weight:bold; cursor:pointer; margin-bottom:10px; }
+  .btn-add { background:#1a237e; color:#fff; }
+  
+  .btn-img { background:#ff9800; color:#fff; }
+  .btn-wa { background:#25D366; color:#fff; }
+  .btn-clear { background:#ffebee; color:#c62828; }
+  .btn-cutting { background:#8e24aa; color:#fff; font-size:20px; padding:16px; }
+
+  /* Notebook Style */
+  .diary-paper {
+    background-color: #fff;
+    background-image: repeating-linear-gradient(#e0e0e0 0px, #e0e0e0 1px, transparent 1px, transparent 40px);
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .diary-row {
+    display: flex; justify-content: space-between; align-items: center;
+    height: 40px; line-height: 40px; font-size: 20px; font-weight: 600;
+    color: #222; padding: 0 15px; font-family: 'Courier New', Courier, monospace;
+  }
+  .diary-row span:last-child { color: #1a237e; }
+  
+  .section-title {
+    font-size: 16px; font-weight: bold; color: #c62828;
+    background: #ffebee; padding: 8px 15px; border-bottom: 1px solid #ccc;
+  }
+
+  /* Cutting Page Style */
+  .cutting-page { display: none; margin-top: 20px; }
+  .cutting-item { background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 8px; border: 1px solid #ddd; font-size: 15px; font-weight: bold; line-height: 1.6; }
+  .cutting-item span.main-piece { color: #2e7d32; }
+  .cutting-item span.extra-piece { color: #1565c0; background: #e3f2fd; padding: 2px 6px; border-radius: 4px; }
+  .waste-item { color: #c62828; font-size: 13px; font-weight: normal; margin-top: 5px; display: block; }
+</style>
+</head>
+<body>
+
+<h1>🪟 Window Total Calculator</h1>
+
+<!-- Main Page -->
+<div id="mainPage">
+  <div class="card">
+    <h3>Naya Size Add Karein</h3>
+    <div class="row">
+      <input type="number" id="height" placeholder="Height">
+      <input type="number" id="width" placeholder="Width">
+      <input type="number" id="qty" placeholder="Qty">
+    </div>
+    <button class="btn-add" onclick="addWindow()">➕ Add Karein</button>
+  </div>
+
+  <div id="captureArea">
+    <div class="card" id="windowListSection" style="display:none;">
+      <h3>📝 Total Hisaab / Window List</h3>
+      <div class="diary-paper" id="windowList"></div>
+    </div>
+
+    <div class="card" id="sizeListSection" style="display:none;">
+      <h3>📊 Total Hisaab / Size List</h3>
+      <div class="diary-paper" id="sizeList"></div>
+    </div>
+  </div>
+
+  <div class="card" id="actionSection" style="display:none;">
+    <button class="btn-img" id="downloadBtn" onclick="downloadImage()">📸 Image Banayein (Download)</button>
+    <button class="btn-wa" onclick="sendWhatsApp()">📲 WhatsApp Par Text Bhejein</button>
+    <button class="btn-clear" onclick="clearAll()">🗑️ Sab Clear Karein</button>
+    
+    <!-- Naya Cutting Button -->
+    <button class="btn-cutting" onclick="openCuttingPage()">🪚 Wood Cutting Plan Banayein</button>
+  </div>
+</div>
+
+<!-- Cutting Page (Alag Screen) -->
+<div id="cuttingPage" class="cutting-page">
+  <div class="card">
+    <h3>🪚 Smart Wood Cutting Plan</h3>
+    
+    <div class="row">
+      <input type="number" id="totalWood" placeholder="Total Lakdi (Feet, e.g. 10)">
+    </div>
+    <p style="font-size:13px; color:#666; margin-bottom:10px;">* App bache hue tukde mein se automatic <b>18" aur 17"</b> ke extra tukde nikaal lega.</p>
+    
+    <button class="btn-add" onclick="calculateCutting()" style="background:#8e24aa;">📏 Smart Cutting Plan Nikaalein</button>
+    
+    <div id="cuttingResult" style="margin-top:15px;"></div>
+    
+    <button onclick="closeCuttingPage()" style="background:#555; margin-top:15px;">⬅️ Wapas Window Calculator Par Jayein</button>
+  </div>
+</div>
+
+<script>
+  let windows = JSON.parse(localStorage.getItem('windowData') || '[]');
+
+  function save() {
+    localStorage.setItem('windowData', JSON.stringify(windows));
+    render();
+  }
+
+  function addWindow() {
+    const height = parseFloat(document.getElementById('height').value);
+    const width = parseFloat(document.getElementById('width').value);
+    const qty = parseInt(document.getElementById('qty').value);
+
+    if (!height || !width || !qty) {
+      alert('Height, Width aur Qty, teeno daalein!');
+      return;
+    }
+
+    const existingIndex = windows.findIndex(w => w.height === height && w.width === width);
+
+    if (existingIndex !== -1) {
+      windows[existingIndex].qty += qty;
+    } else {
+      windows.push({ height, width, qty });
+    }
+
+    document.getElementById('height').value = '';
+    document.getElementById('width').value = '';
+    document.getElementById('qty').value = '';
+
+    save();
+  }
+
+  function clearAll() {
+    if(confirm('Kya aap sach mein saara data clear karna chahte hain?')) {
+      windows = [];
+      save();
+    }
+  }
+
+  function downloadImage() {
+    const captureArea = document.getElementById('captureArea');
+    const btn = document.getElementById('downloadBtn');
+    
+    btn.innerHTML = "⏳ Image ban rahi hai...";
+    btn.disabled = true;
+    
+    setTimeout(() => {
+      html2canvas(captureArea, { backgroundColor: "#eef2f7", scale: 2 }).then(canvas => {
+        const image = canvas.toDataURL("image/jpeg", 0.9);
+        const link = document.createElement('a');
+        link.download = 'Window-Hisaab.jpg';
+        link.href = image;
+        link.click();
+        
+        btn.innerHTML = "📸 Image Banayein (Download)";
+        btn.disabled = false;
+      });
+    }, 100);
+  }
+
+  function sendWhatsApp() {
+    if (windows.length === 0) return alert('Koi hisaab nahi hai bhejne ke liye!');
+
+    let msg = "🪟 *Window Total Hisaab*\n\n*Window List:*\n";
+    windows.forEach(w => msg += `${w.height} - ${w.width} = ${w.qty}\n`);
+
+    msg += `\n*Total Size List:*\n`;
+    
+    let heightTotals = {}, widthTotals = {};
+
+    windows.forEach(w => {
+      if (!heightTotals[w.height]) heightTotals[w.height] = 0;
+      heightTotals[w.height] += (w.qty * 2);
+      
+      let wPlus1 = w.width + 1;
+      if (!widthTotals[wPlus1]) widthTotals[wPlus1] = 0;
+      widthTotals[wPlus1] += (w.qty * 2);
+    });
+
+    msg += `*Heights:*\n`;
+    for (let h in heightTotals) msg += `${h} = ${heightTotals[h]}\n`;
+    
+    msg += `\n*Widths (+1 inch):*\n`;
+    for (let w in widthTotals) msg += `${w} = ${widthTotals[w]}\n`;
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  }
+
+  function render() {
+    const windowListSection = document.getElementById('windowListSection');
+    const sizeListSection = document.getElementById('sizeListSection');
+    const actionSection = document.getElementById('actionSection');
+    const windowListDiv = document.getElementById('windowList');
+    const sizeListDiv = document.getElementById('sizeList');
+
+    if (windows.length === 0) {
+      windowListSection.style.display = 'none';
+      sizeListSection.style.display = 'none';
+      actionSection.style.display = 'none';
+      return;
+    }
+
+    windowListSection.style.display = 'block';
+    sizeListSection.style.display = 'block';
+    actionSection.style.display = 'block';
+
+    let windowHtml = '';
+    windows.forEach(w => {
+      windowHtml += `<div class="diary-row"><span>${w.height} - ${w.width}</span><span>= ${w.qty}</span></div>`;
+    });
+    windowListDiv.innerHTML = windowHtml;
+
+    let heightTotals = {}, widthTotals = {};
+    
+    windows.forEach(w => {
+      if (!heightTotals[w.height]) heightTotals[w.height] = 0;
+      heightTotals[w.height] += (w.qty * 2);
+      
+      let wPlus1 = w.width + 1;
+      if (!widthTotals[wPlus1]) widthTotals[wPlus1] = 0;
+      widthTotals[wPlus1] += (w.qty * 2);
+    });
+
+    let sizeHtml = '';
+    
+    sizeHtml += `<div class="section-title">📏 Heights (x2)</div>`;
+    for (let h in heightTotals) {
+      sizeHtml += `<div class="diary-row"><span>${h}</span><span>= ${heightTotals[h]}</span></div>`;
+    }
+
+    sizeHtml += `<div class="section-title">📐 Widths (+1 inch, x2)</div>`;
+    for (let w in widthTotals) {
+      sizeHtml += `<div class="diary-row"><span>${w}</span><span>= ${widthTotals[w]}</span></div>`;
+    }
+
+    sizeListDiv.innerHTML = sizeHtml;
+  }
+
+  // ==========================================
+  // CUTTING LOGIC
+  // ==========================================
+  function openCuttingPage() {
+    document.getElementById('mainPage').style.display = 'none';
+    document.getElementById('cuttingPage').style.display = 'block';
+    
+    if(!document.getElementById('totalWood').value) {
+        document.getElementById('totalWood').value = 10;
+    }
+    document.getElementById('cuttingResult').innerHTML = '';
+  }
+
+  function closeCuttingPage() {
+    document.getElementById('cuttingPage').style.display = 'none';
+    document.getElementById('mainPage').style.display = 'block';
+  }
+
+  function calculateCutting() {
+    const feet = parseFloat(document.getElementById('totalWood').value);
+    if(!feet) return alert("Total Lakdi daalein!");
+    
+    const woodInInch = feet * 12;
+    let piecesToCut = [];
+
+    // Window list se saare tukde uthayen
+    windows.forEach(w => {
+      for(let i=0; i < w.qty; i++) {
+        piecesToCut.push(Number(w.height));
+        piecesToCut.push(Number(w.width + 1));
+      }
+    });
+
+    // Bade se chote order mein lagayen (Best fit)
+    piecesToCut.sort((a, b) => b - a);
+
+    let woods = []; 
+    let currentWood = { pieces: [], used: 0 };
+
+    // Pehle user ke saare zaroori tukde kaatenge
+    piecesToCut.forEach(pieceSize => {
+      if (currentWood.used + pieceSize <= woodInInch) {
+        currentWood.pieces.push(pieceSize);
+        currentWood.used += pieceSize;
+      } else {
+        woods.push(currentWood);
+        currentWood = { pieces: [pieceSize], used: pieceSize };
+      }
+    });
+    if(currentWood.pieces.length > 0) woods.push(currentWood);
+
+    // Ab "Smart Filler" logic: Bachi hui jagah mein 18 aur 17 ke tukde dhundo
+    woods.forEach(wood => {
+      let remaining = woodInInch - wood.used;
+      let extraPieces = [];
+      
+      // Pehle 18 kaatein, fir 17
+      while (remaining >= 18) {
+        extraPieces.push(18);
+        remaining -= 18;
+      }
+      while (remaining >= 17) {
+        extraPieces.push(17);
+        remaining -= 17;
+      }
+
+      // Extra tukde wood mein save karein
+      wood.extra = extraPieces;
+      wood.waste = remaining;
+    });
+
+    // Result Screen par dikhayein
+    let html = `<p style="margin-bottom:10px; font-weight:bold; color:#1a237e;">Total ${woods.length} Lakdiyan lagegi:</p>`;
+    
+    woods.forEach((wood, index) => {
+      // Normal tukde
+      let mainPiecesStr = wood.pieces.map(p => `${p}"`).join(', ');
+      
+      // Extra (17/18) tukde
+      let extraHtml = '';
+      if (wood.extra.length > 0) {
+        extraHtml = `<br><span style="font-size:13px; color:#555;">Extra Bachaye Gaye:</span> `;
+        extraHtml += wood.extra.map(p => `<span class="extra-piece">${p}"</span>`).join(' ');
+      }
+
+      // Waste (agar bacha)
+      let wasteHtml = '';
+      if (wood.waste > 0) {
+        wasteHtml = `<span class="waste-item">Bacha hua (Waste): ${wood.waste.toFixed(1)}"</span>`;
+      }
+
+      html += `<div class="cutting-item">
+        <div style="color:#8e24aa; margin-bottom:5px;">Lakdi #${index + 1}</div>
+        <span class="main-piece">Main Kaat: ${mainPiecesStr}</span>
+        ${extraHtml}
+        ${wasteHtml}
+      </div>`;
+    });
+
+    document.getElementById('cuttingResult').innerHTML = html;
+  }
+
+  render();
+</script>
+</body>
+</html>
